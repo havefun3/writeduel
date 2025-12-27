@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双人写作监督 (Supabase版)</title>
+    <link rel="icon" type="image/png" href="./icon.png">
+    
+    <!-- 1. 加载样式库 (Tailwind CSS) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. 加载 React 和 Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 3. 加载 Supabase SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- 4. 加载图标库 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-stone-100 text-stone-800">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        // ==========================================
+        // CONFIGURATION 配置区域
+        // ==========================================
+        
+        // 🔴 请将你在 Supabase 后台 (Settings -> API) 获取的配置填入下方
+        const supabaseUrl = 'https://cnsyjywelvelhkkhdukc.supabase.co';
+        const supabaseKey = 'sb_publishable_-h80Q6tTpJo4DqI_Lmq3kw_Ki3VtBFH';
+
+        // ==========================================
+        // 逻辑代码区域
+        // ==========================================
+
+        // 从全局对象获取 Supabase 客户端创建函数
+        const { createClient } = window.supabase;
+        
+        // 初始化 Supabase 客户端
+        let supabase = null;
+        let isConfigured = false;
+
+        // 简单的检查：如果用户还没填 URL，就不初始化，避免报错
+        if (supabaseUrl && supabaseUrl.startsWith('http')) {
+            try {
+                supabase = createClient(supabaseUrl, supabaseKey);
+                isConfigured = true;
+            } catch (e) {
+                console.error("Supabase init error:", e);
+            }
+        }
+
+        // 简单的本地用户身份生成 (替代复杂的登录系统)
+        // 我们在浏览器里存一个随机ID，这样用户刷新页面后还是同一个人
+        const getUserId = () => {
+            let uid = localStorage.getItem('wd_user_id');
+            if (!uid) {
+                uid = 'user_' + Math.random().toString(36).substr(2, 9);
+                localStorage.setItem('wd_user_id', uid);
+            }
+            return uid;
+        };
+        const currentUserId = getUserId();
+
+        function App() {
+            const [roomDetails, setRoomDetails] = React.useState(null);
+
+            // 检查配置是否正确
+            if (!isConfigured) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center p-8 bg-emerald-50">
+                        <div className="max-w-md bg-white p-6 rounded-xl shadow-lg border border-emerald-200">
+                            <h2 className="text-xl font-bold text-emerald-600 mb-2">Supabase 配置未完成</h2>
+                            <p className="text-stone-600 mb-4">代码已切换为 Supabase 版本！</p>
+                            <p className="text-stone-600 mb-4 text-sm">请用记事本打开 <code>index.html</code>，找到代码最上方的 <code>supabaseUrl</code> 和 <code>supabaseKey</code>，填入你在 Supabase 后台 (Settings -> API) 获取的内容。</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (!roomDetails) {
+                return <WelcomeScreen onJoin={setRoomDetails} />;
+            }
+
+            return (
+                <Dashboard 
+                    roomId={roomDetails.roomId} 
+                    userName={roomDetails.userName} 
+                    onLogout={() => setRoomDetails(null)}
+                />
+            );
+        }
+
+        function WelcomeScreen({ onJoin }) {
+            const [name, setName] = React.useState('');
+            const [room, setRoom] = React.useState('');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (name.trim() && room.trim()) {
+                    onJoin({ userName: name.trim(), roomId: room.trim().toLowerCase() });
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center p-4">
+                    <div className="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 border border-stone-200 fade-in">
+                        <div className="flex justify-center mb-6 text-emerald-500">
+                            <i className="ph ph-plant text-6xl"></i>
+                        </div>
+                        <h1 className="text-3xl font-bold text-center mb-2">写作监督</h1>
+                        <p className="text-center text-stone-500 mb-8">Supabase 同步版</p>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-stone-600 mb-1">你的昵称</label>
+                                <input type="text" className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-stone-50" value={name} onChange={(e) => setName(e.target.value)} required placeholder="例如：鲁迅" />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-stone-600 mb-1">房间暗号</label>
+                                <input type="text" className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-stone-50" value={room} onChange={(e) => setRoom(e.target.value)} required placeholder="例如：write2024" />
+                            </div>
+                            <button type="submit" className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-200 mt-4 transition-transform active:scale-95">进入房间</button>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        function Dashboard({ roomId, userName, onLogout }) {
+            const [logs, setLogs] = React.useState([]);
+            const [currentDate, setCurrentDate] = React.useState(new Date());
+            const [selectedDate, setSelectedDate] = React.useState(null);
+            const [inputWordCount, setInputWordCount] = React.useState('');
+
+            // 获取数据 & 监听实时变化
+            React.useEffect(() => {
+                const fetchInitialData = async () => {
+                    // 查询：获取当前房间的所有记录
+                    const { data, error } = await supabase
+                        .from('writing_logs')
+                        .select('*')
+                        .eq('room_id', roomId);
+                    
+                    if (data) setLogs(data);
+                    if (error) console.error("Fetch error:", error);
+                };
+
+                fetchInitialData();
+
+                // 订阅实时变化 (Realtime)
+                const channel = supabase
+                    .channel('schema-db-changes')
+                    .on(
+                        'postgres_changes',
+                        {
+                            event: '*', // 监听增删改
+                            schema: 'public',
+                            table: 'writing_logs',
+                            filter: `room_id=eq.${roomId}` // 只监听当前房间
+                        },
+                        (payload) => {
+                            // 收到变化后，重新拉取最新数据
+                            fetchInitialData();
+                        }
+                    )
+                    .subscribe();
+
+                return () => {
+                    supabase.removeChannel(channel);
+                };
+            }, [roomId]);
+
+            // 整理数据结构：把扁平的日志数组变成 { 用户名: { 日期: 字数 } } 的格式
+            const userLogs = React.useMemo(() => {
+                const data = {};
+                // 确保自己即使没有数据也在列表中
+                data[userName] = {};
+                
+                logs.forEach(log => {
+                    const logName = log.user_name;
+                    if (!data[logName]) data[logName] = {};
+                    data[logName][log.date] = log.word_count;
+                });
+                return data;
+            }, [logs, userName]);
+
+            const friendNames = Object.keys(userLogs).filter(name => name !== userName);
+
+            const handleDayClick = (day, currentVal) => {
+                const year = currentDate.getFullYear();
+                const month = currentDate.getMonth();
+                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                
+                setInputWordCount(currentVal ? currentVal.toString() : '');
+                setSelectedDate({ day, dateKey });
+            };
+
+            const saveLog = async () => {
+                if (!selectedDate) return;
+                const count = parseInt(inputWordCount, 10) || 0;
+                
+                // 使用 upsert (有则更新，无则插入)
+                const { error } = await supabase
+                    .from('writing_logs')
+                    .upsert({ 
+                        room_id: roomId,
+                        user_name: userName, 
+                        user_id: currentUserId,
+                        date: selectedDate.dateKey,
+                        word_count: count
+                    }, { onConflict: 'room_id, date, user_name' }); // 确保唯一性约束
+
+                if (error) {
+                    console.error("Save error:", error);
+                    alert("保存失败: " + error.message);
+                } else {
+                    setSelectedDate(null);
+                }
+            };
+
+            const handlePrev = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+            const handleNext = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+
+            return (
+                <div className="pb-12 max-w-5xl mx-auto px-4">
+                    <header className="py-6 flex justify-between items-center border-b border-stone-200 mb-6">
+                        <div className="flex items-center gap-2">
+                            <div className="bg-emerald-500 text-white p-2 rounded-lg"><i className="ph ph-calendar text-xl"></i></div>
+                            <div>
+                                <h1 className="font-bold text-lg leading-none">写作监督</h1>
+                                <p className="text-xs text-stone-500 mt-1">Supabase 房间: {roomId}</p>
+                            </div>
+                        </div>
+                        <button onClick={onLogout} className="text-sm text-stone-500 hover:text-emerald-500">退出</button>
+                    </header>
+
+                    <div className="flex items-center justify-between mb-8 bg-white p-4 rounded-xl shadow-sm border border-stone-200">
+                        <button onClick={handlePrev} className="p-2 hover:bg-stone-100 rounded-full"><i className="ph ph-caret-left text-xl"></i></button>
+                        <h2 className="text-xl font-bold">{currentDate.getFullYear()}年 {currentDate.getMonth() + 1}月</h2>
+                        <button onClick={handleNext} className="p-2 hover:bg-stone-100 rounded-full"><i className="ph ph-caret-right text-xl"></i></button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <CalendarCard 
+                            title="我的进度" name={userName} isMe={true} 
+                            logs={userLogs[userName] || {}} currentDate={currentDate} onDayClick={handleDayClick} 
+                        />
+                        {friendNames.length > 0 ? (
+                            friendNames.map(name => (
+                                <CalendarCard key={name} title="伙伴进度" name={name} isMe={false} logs={userLogs[name] || {}} currentDate={currentDate} onDayClick={() => {}} />
+                            ))
+                        ) : (
+                            <div className="bg-white rounded-2xl shadow-sm border-2 border-dashed border-stone-300 flex flex-col items-center justify-center p-12 text-center h-full min-h-[400px]">
+                                <i className="ph ph-users text-4xl text-stone-300 mb-4"></i>
+                                <h3 className="font-bold text-stone-600">等待伙伴...</h3>
+                                <p className="text-stone-400 text-sm mt-2">房间号: {roomId}</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {selectedDate && (
+                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm fade-in">
+                            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+                                <div className="bg-emerald-500 px-6 py-4 flex justify-between items-center text-white">
+                                    <h3 className="font-bold">{selectedDate.dateKey}</h3>
+                                    <button onClick={() => setSelectedDate(null)}><i className="ph ph-x text-xl"></i></button>
+                                </div>
+                                <div className="p-6">
+                                    <label className="block text-sm font-medium text-stone-600 mb-2">今日字数</label>
+                                    <input type="number" autoFocus className="w-full pl-4 pr-12 py-4 text-3xl font-bold text-stone-800 border border-stone-200 rounded-xl mb-6 focus:ring-2 focus:ring-emerald-500 focus:outline-none" value={inputWordCount} onChange={(e) => setInputWordCount(e.target.value)} placeholder="0" />
+                                    <div className="flex gap-3">
+                                        <button onClick={() => setSelectedDate(null)} className="flex-1 py-3 rounded-xl border border-stone-200">取消</button>
+                                        <button onClick={saveLog} className="flex-1 py-3 rounded-xl bg-emerald-500 text-white font-bold shadow-lg shadow-emerald-200">保存</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function CalendarCard({ title, name, isMe, logs, currentDate, onDayClick }) {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const today = new Date(); 
+            today.setHours(0,0,0,0);
+
+            const days = [];
+            for (let i = 0; i < firstDay; i++) days.push(<div key={`empty-${i}`}></div>);
+            
+            const totalWords = Object.values(logs).reduce((a, b) => a + b, 0);
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const count = logs[dateKey];
+                const hasEntry = count !== undefined;
+                const checkDate = new Date(year, month, d);
+                const isPast = checkDate < today;
+                const isToday = checkDate.getTime() === today.getTime();
+
+                let icon = null;
+                if (hasEntry && count > 0) icon = <i className="ph-bold ph-check text-emerald-500"></i>;
+                else if ((hasEntry && count === 0) || (isPast && !hasEntry)) icon = <i className="ph-bold ph-x text-stone-300"></i>;
+
+                days.push(
+                    <div key={d} onClick={() => isMe && onDayClick(d, count)} 
+                        className={`
+                            aspect-square rounded-xl border flex flex-col items-center justify-between p-1 transition-all relative
+                            ${isMe ? 'hover:border-emerald-300 cursor-pointer active:scale-95' : ''}
+                            ${isToday ? 'ring-2 ring-emerald-400 ring-offset-2' : ''}
+                            ${hasEntry && count > 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-stone-100'}
+                        `}
+                    >
+                        <span className={`text-xs font-bold ${isToday ? 'text-emerald-500' : 'text-stone-400'}`}>{d}</span>
+                        <div className="flex-1 flex flex-col items-center justify-center">
+                            {icon}
+                            {count > 0 && <span className="text-[10px] text-emerald-600 font-bold">{count > 999 ? (count/1000).toFixed(1)+'k' : count}</span>}
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden h-full flex flex-col">
+                    <div className="p-4 bg-stone-50 border-b border-stone-100 flex justify-between items-center">
+                        <div>
+                            <div className="text-xs font-bold text-stone-400 uppercase">{title}</div>
+                            <div className="font-bold text-lg">{name}</div>
+                        </div>
+                        <div className="text-right text-emerald-600 font-bold flex items-center gap-1">
+                            <i className="ph-fill ph-trophy"></i> {totalWords}
+                        </div>
+                    </div>
+                    <div className="p-4">
+                        <div className="grid grid-cols-7 mb-2 text-center text-xs text-stone-400 font-bold">
+                            {['日','一','二','三','四','五','六'].map(d => <div key={d}>{d}</div>)}
+                        </div>
+                        <div className="grid grid-cols-7 gap-2">{days}</div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
